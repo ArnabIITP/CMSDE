@@ -10,3 +10,5 @@ uvicorn
 hmmlearn
 scikit-learn
 pydantic
+statsmodels
+PyWavelets

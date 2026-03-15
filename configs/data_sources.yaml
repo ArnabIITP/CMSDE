@@ -1,0 +1,41 @@
+# Data Sources Configuration
+# Default settings for crypto market data ingestion (1h timeframe MVP)
+
+default_timeframe: "1h"
+default_limit: 1000
+
+exchanges:
+  binance:
+    enabled: true
+    symbols:
+      - "BTC/USDT"
+      - "ETH/USDT"
+      - "SOL/USDT"
+    rate_limit_ms: 200
+
+  yfinance:
+    enabled: true
+    symbols:
+      - "BTC-USD"
+      - "ETH-USD"
+      - "SOL-USD"
+    period: "90d"
+    interval: "1h"
+
+websocket:
+  enabled: false
+  url: "wss://stream.binance.com:9443/ws"
+  reconnect_delay_s: 5
+  max_retries: 10
+
+storage:
+  type: "parquet"        # Options: parquet, sqlite, postgres
+  path: "data/raw"
+  retention_days: 90
+
+postgres:
+  host: "localhost"
+  port: 5432
+  dbname: "cmsde"
+  user: "cmsde_user"
+  password: ""           # Set via POSTGRES_PASSWORD env var

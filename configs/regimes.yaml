@@ -1,0 +1,34 @@
+# Regime Detection Configuration
+# Model parameters for HMM and K-Means regime classifiers (1h timeframe MVP)
+
+n_regimes: 3
+regime_names:
+  0: "Trend"
+  1: "Mean-Reverting"
+  2: "High-Volatility Transition"
+
+hmm:
+  enabled: true
+  n_components: 3
+  covariance_type: "full"
+  n_iter: 100
+  random_state: 42
+
+kmeans:
+  enabled: true
+  n_clusters: 3
+  random_state: 42
+  use_amplitudes: true    # Include dominant amplitudes in features
+
+changepoint:
+  enabled: true
+  method: "kl_divergence"  # Options: kl_divergence
+  window: 30               # Rolling window for distribution estimation
+  threshold: 0.5           # KL divergence threshold to flag a changepoint
+  min_segment_length: 10   # Minimum candles between detected changepoints
+
+regime_service:
+  primary_model: "kmeans"  # Options: kmeans, hmm
+  confidence_threshold: 0.6
+  refit_interval_hours: 24
+  history_length: 1000     # Number of candles to use for fitting

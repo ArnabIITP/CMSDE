@@ -4,12 +4,17 @@ from pydantic import BaseModel
 from typing import List, Optional
 from datetime import datetime
 
+from spectral_engine.api.routes_signals import router as signals_router
+
 # Initialize FastAPI application
 app = FastAPI(
     title="Crypto Spectral Decomposition Engine API",
     description="API for accessing spectral features and market regimes derived from crypto OHLCV data.",
     version="1.0.0"
 )
+
+# Register routers
+app.include_router(signals_router)
 
 # =====================================================================
 # Pydantic Schemas (Request/Response Models)
@@ -26,6 +31,10 @@ class SpectralFeatureResponse(BaseModel):
     dominant_frequency: float
     dominant_amplitude: float
     volatility: float
+    band_power_low: Optional[float] = None
+    band_power_mid: Optional[float] = None
+    band_power_high: Optional[float] = None
+    spectral_entropy: Optional[float] = None
     
 class RegimePredictionResponse(BaseModel):
     symbol: str
@@ -59,17 +68,45 @@ async def get_latest_spectral_features(
     """
     Retrieves the latest spectral features (dominant frequency, amplitude, etc.) 
     for the specified asset and timeframe.
-    """
-    # TODO: Connect to Feature Store or compute on the fly using src/spectral_engine/spectral/fft.py
     
-    # Returning a mock response for now
-    return SpectralFeatureResponse(
-        symbol=symbol,
-        timestamp=datetime.utcnow(),
-        dominant_frequency=0.045, # e.g., ~22 hours cycle length
-        dominant_amplitude=15200.5,
-        volatility=0.025
-    )
+    Computes features on-the-fly using the FFT engine and real market data.
+    """
+    try:
+        from spectral_engine.ingestion.exchange_clients import fetch_yfinance
+        from spectral_engine.preprocessing.cleaning import clean_ohlcv
+        from spectral_engine.preprocessing.transforms import compute_log_returns
+        from spectral_engine.features.feature_builder import build_latest_features
+
+        yf_symbol = symbol.replace("/", "-")
+        df = fetch_yfinance(yf_symbol, period="60d", interval="1h")
+        df = clean_ohlcv(df)
+        df = compute_log_returns(df)
+
+        if len(df) < 130:
+            raise HTTPException(
+                status_code=503,
+                detail=f"Insufficient data for {symbol}: only {len(df)} candles available.",
+            )
+
+        features = build_latest_features(df, window=128)
+        return SpectralFeatureResponse(
+            symbol=symbol,
+            timestamp=features["timestamp"],
+            dominant_frequency=features["dominant_frequency"],
+            dominant_amplitude=features["dominant_amplitude"],
+            volatility=features["volatility"],
+            band_power_low=features.get("band_power_low"),
+            band_power_mid=features.get("band_power_mid"),
+            band_power_high=features.get("band_power_high"),
+            spectral_entropy=features.get("spectral_entropy"),
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Spectral feature computation failed: {exc}",
+        ) from exc
 
 @app.get("/regimes/current", response_model=RegimePredictionResponse, tags=["Regimes"])
 async def get_current_regime(
@@ -78,21 +115,42 @@ async def get_current_regime(
 ):
     """
     Retrieves the current market regime prediction (e.g., Trend, Mean-Reverting) 
-    using the latest spectral features.
+    using real spectral features and the KMeans/HMM regime models.
     """
-    # TODO: Query the latest features and put them through src/spectral_engine/regimes/clustering.py
-    
-    # Returning a mock response for now
-    regime_map = {0: "Trend", 1: "Mean-Reverting", 2: "High-Volatility Transition"}
-    mock_regime = 0
-    
-    return RegimePredictionResponse(
-        symbol=symbol,
-        timestamp=datetime.utcnow(),
-        regime_label=mock_regime,
-        regime_name=regime_map[mock_regime],
-        confidence=0.87
-    )
+    try:
+        from spectral_engine.ingestion.exchange_clients import fetch_yfinance
+        from spectral_engine.preprocessing.cleaning import clean_ohlcv
+        from spectral_engine.preprocessing.transforms import compute_log_returns
+        from spectral_engine.regimes.regime_service import RegimeService
+
+        yf_symbol = symbol.replace("/", "-")
+        df = fetch_yfinance(yf_symbol, period="60d", interval="1h")
+        df = clean_ohlcv(df)
+        df = compute_log_returns(df)
+
+        if len(df) < 130:
+            raise HTTPException(
+                status_code=503,
+                detail=f"Insufficient data for {symbol}: only {len(df)} candles available.",
+            )
+
+        service = RegimeService(model_type="kmeans", window=128)
+        regime = service.fit_predict(df)
+
+        return RegimePredictionResponse(
+            symbol=symbol,
+            timestamp=regime.timestamp,
+            regime_label=regime.regime_label,
+            regime_name=regime.regime_name,
+            confidence=regime.confidence,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Regime inference failed: {exc}",
+        ) from exc
 
 @app.get("/regimes/historical", response_model=HistoricalRegimeResponse, tags=["Regimes"])
 async def get_historical_regimes(

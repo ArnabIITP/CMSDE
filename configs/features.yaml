@@ -1,0 +1,40 @@
+# Feature Engineering Configuration
+# Parameters for spectral feature extraction (1h timeframe MVP)
+
+fft:
+  window: 128            # Rolling window size (candles)
+  smoothing: true        # Apply Gaussian smoothing before FFT
+  smoothing_sigma: 2.0   # Sigma for Gaussian filter
+
+wavelet:
+  wavelet: "cmor1.5-1.0" # Complex Morlet wavelet
+  scales_min: 1
+  scales_max: 128
+  num_scales: 64
+
+band_power:
+  bands:
+    low:
+      min_freq: 0.0
+      max_freq: 0.05      # Long cycles (>20 candles)
+    mid:
+      min_freq: 0.05
+      max_freq: 0.15      # Medium cycles (7-20 candles)
+    high:
+      min_freq: 0.15
+      max_freq: 0.5       # Short cycles (<7 candles)
+
+spectral_entropy:
+  normalize: true
+
+phase_coherence:
+  reference_symbol: "BTC/USDT"
+  window: 64
+
+rolling_returns:
+  window: 128             # Must match fft.window
+
+feature_store:
+  backend: "parquet"      # Options: parquet, sqlite
+  path: "data/features"
+  max_rows_per_file: 50000

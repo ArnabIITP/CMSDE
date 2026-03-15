@@ -1,0 +1,36 @@
+# Alerts & Signals Configuration
+# Rules for generating actionable trading context (1h timeframe MVP)
+
+signals:
+  enabled: true
+  min_confidence: 0.65    # Minimum confidence to emit a signal
+
+  rules:
+    trend_alignment:
+      regime: 0           # "Trend" regime label
+      min_band_power_ratio: 0.4   # Low/mid band power
+      description: "Price is in sustained directional trend; momentum strategies favored."
+
+    mean_reversion_fade:
+      regime: 1           # "Mean-Reverting" regime label
+      max_spectral_entropy: 0.7
+      description: "Price is oscillating around mean; mean-reversion strategies favored."
+
+    volatility_breakout:
+      regime: 2           # "High-Volatility Transition" regime label
+      min_spectral_entropy: 0.7
+      description: "Regime transition detected; exercise caution or trade breakout."
+
+  changepoint_boost: 0.15  # Confidence boost when a changepoint is detected
+
+notifications:
+  enabled: false
+  channels:
+    - type: "log"          # Always log alerts
+    - type: "webhook"
+      url: ""              # Set via ALERT_WEBHOOK_URL env var
+      enabled: false
+
+rate_limits:
+  max_signals_per_hour: 10
+  cooldown_minutes: 15     # Minimum time between signals for the same symbol
